@@ -41,7 +41,7 @@ readonly Tool AzTool = null!;
 |---|---|
 | `Build` | Compile .bicep → ARM JSON. `--file` / `--pattern` (glob batch), `--outdir` / `--outfile` / `--stdout`, `--no-restore`, `--diagnostics-format default/sarif`. |
 | `Lint` | Static analysis. `--diagnostics-format sarif` for CI integration (Code Scanning, Sonar). |
-| `Format` | Formatter. `--newline auto/LF/CRLF/CR`, `--indent-kind space/tab`, `--indent-size`, `--insert-final-newline`. |
+| `Format` | Formatter. `--newline-kind auto/LF/CRLF/CR`, `--indent-kind space/tab`, `--indent-size`, `--insert-final-newline`. |
 | `Version` | `bicep --version`. |
 | `Raw` | Escape hatch for `decompile`, `restore`, `generate-params`, `publish`. |
 
