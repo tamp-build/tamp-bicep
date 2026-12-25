@@ -8,6 +8,20 @@ Pre-1.0 versions may break public API freely between minor versions; the `0.x` l
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25 - `Bicep.Format` line endings work again
+
+### Fixed
+
+- **`Bicep.Format` with a line-ending setting no longer fails** ([#19](https://github.com/tamp-build/tamp-bicep/issues/19)). `SetNewline("LF")` produced `bicep format --newline LF`. Bicep 0.40 and later have no `--newline`; the option is `--newline-kind`. The command exited 1 with "Unrecognized command or argument" on every Bicep version this package supports, and nothing was formatted. The wrapper now emits `--newline-kind`.
+
+### Changed
+
+- **`SetNewlineKind` and `NewlineKind` replace `SetNewline` and `Newline`** on `BicepFormatSettings`, to match the CLI. The old names are marked `[Obsolete]` and do the same as the new ones, so existing code works again without a change.
+
+  **If your build treats warnings as errors**, rename the call: `SetNewline("LF")` becomes `SetNewlineKind("LF")`.
+
+- **`Tamp.*` pinned to 1.21.2**, which moves YamlDotNet off a version with a high-severity advisory ([tamp#189](https://github.com/tamp-build/tamp/issues/189)).
+
 ## [0.2.0] - 2026-11-20 - .NET 11 in, .NET 8 and .NET 9 out
 
 ### Changed

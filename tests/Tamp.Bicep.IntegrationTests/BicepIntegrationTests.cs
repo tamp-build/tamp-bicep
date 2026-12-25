@@ -146,6 +146,32 @@ public sealed class BicepIntegrationTests : IDisposable
         Assert.Contains("param location", result.StdoutText);
     }
 
+    /// <summary>
+    /// #19: the real CLI takes the option, and writes the line endings that were asked for. The file is read as
+    /// bytes, because captured output comes as lines, without their endings.
+    /// </summary>
+    [Theory]
+    [InlineData("LF", "a\r\nb\r\n", "\n")]
+    [InlineData("CRLF", "a\nb\n", "\r\n")]
+    public void Format_NewlineKind_Writes_The_Line_Endings_Asked_For(string kind, string endingsOfTheSource, string expected)
+    {
+        var bicep = ResolveTool("bicep");
+        var source = Path.Combine(_workdir.Value, $"endings-{kind}.bicep");
+        var formatted = Path.Combine(_workdir.Value, $"endings-{kind}.formatted.bicep");
+        File.WriteAllText(source, endingsOfTheSource.Replace("a", "param location string = 'here'").Replace("b", "output loc string = location"));
+
+        var result = Run(Bicep.Format(bicep, s => s.SetFile(source).SetOutFile(formatted).SetNewlineKind(kind)));
+
+        Assert.Equal(0, result.ExitCode);
+        var text = File.ReadAllText(formatted);
+        Assert.Contains("param location", text);
+        var lineFeeds = text.Count(c => c == '\n');
+        Assert.True(lineFeeds >= 1, "The formatted file has no line ending at all.");
+        // Every line ends as asked: no CR for LF, and one CR before each LF for CRLF.
+        Assert.Equal(expected == "\n" ? 0 : lineFeeds, text.Count(c => c == '\r'));
+        Assert.Equal(lineFeeds, text.Split(expected).Length - 1);
+    }
+
     [Fact]
     public void Deploy_Group_Help_Surfaces_Expected_Flags()
     {

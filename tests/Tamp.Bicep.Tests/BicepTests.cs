@@ -142,17 +142,30 @@ public sealed class BicepTests
         Assert.Throws<InvalidOperationException>(() => Bicep.Format(FakeTool(), s => { }));
     }
 
+    /// <summary>#19: the old setter still works, and gives the option the CLI has.</summary>
+    [Fact]
+    public void Format_The_Old_Newline_Setter_Emits_Newline_Kind()
+    {
+#pragma warning disable CS0618 // the obsolete member is what this tests
+        var plan = Bicep.Format(FakeTool(), s => s.SetFile("a.bicep").SetNewline("CRLF"));
+        var settings = new BicepFormatSettings { Newline = "CR" };
+        Assert.Equal("CR", settings.NewlineKind);
+        Assert.Equal("CR", settings.Newline);
+#pragma warning restore CS0618
+        Assert.Equal(["format", "--newline-kind", "CRLF", "a.bicep"], plan.Arguments);
+    }
+
     [Fact]
     public void Format_All_Flags_Round_Trip()
     {
         var plan = Bicep.Format(FakeTool(), s => s
             .SetFile("a.bicep")
-            .SetNewline("LF")
+            .SetNewlineKind("LF")
             .SetIndentKind("Space")
             .SetIndentSize(2)
             .SetInsertFinalNewline());
         var args = plan.Arguments;
-        Assert.Contains("--newline", args); Assert.Contains("LF", args);
+        Assert.Equal("LF", args[args.ToList().IndexOf("--newline-kind") + 1]);
         Assert.Contains("--indent-kind", args); Assert.Contains("Space", args);
         Assert.Contains("--indent-size", args); Assert.Contains("2", args);
         Assert.Contains("--insert-final-newline", args);
