@@ -8,14 +8,16 @@ namespace Tamp.Bicep;
 /// tool because ARM deployment goes through Azure CLI.
 /// </summary>
 /// <remarks>
-/// <para>Resolve the tools via <c>[NuGetPackage(UseSystemPath = true)]</c>:</para>
+/// <para>Resolve the tools like this. <c>[FromPath("az")]</c> works for az, too:</para>
 /// <code>
-/// [NuGetPackage("bicep", UseSystemPath = true)]
-/// readonly Tool BicepTool;
+/// [FromPath("bicep")] readonly Tool BicepTool = null!;
 ///
-/// [NuGetPackage("az", UseSystemPath = true)]
-/// readonly Tool AzTool;
+/// Tool AzTool => Bicep.Deploy.AzFromPath();
 /// </code>
+/// <para>
+/// Do not use <c>[NuGetPackage("az", UseSystemPath = true)]</c>. On Windows it finds the bash script <c>az</c> that
+/// the Azure CLI installs next to <c>az.cmd</c>, and Windows cannot start that.
+/// </para>
 /// </remarks>
 public static class Bicep
 {
@@ -76,6 +78,15 @@ public static class Bicep
     /// <summary>Sub-facade for ARM deployment via <c>az deployment ...</c>. Takes an <c>az</c> tool, NOT a <c>bicep</c> tool.</summary>
     public static class Deploy
     {
+        /// <summary>The <c>az</c> on <c>PATH</c>, in the form that this operating system can start.</summary>
+        /// <remarks>
+        /// On Windows that is <c>az.exe</c>, <c>az.cmd</c> or <c>az.bat</c>, in this order within a directory, and
+        /// never the bash script <c>az</c> that is installed next to them. On Linux and macOS it is <c>az</c>.
+        /// Entries of <c>PATH</c> that are not absolute are skipped.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">There is no such file on <c>PATH</c>.</exception>
+        public static Tool AzFromPath() => AzLocator.FromPath();
+
         /// <summary><c>az deployment group create</c> — resource-group scoped deploy.</summary>
         public static CommandPlan Group(Tool az, Action<BicepDeployGroupSettings> configure)
         {

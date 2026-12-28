@@ -26,12 +26,18 @@ flows through `az`. The facade reflects that:
 | `Bicep.Deploy.Group` | `az` |
 
 ```csharp
-[NuGetPackage("bicep", UseSystemPath = true)]
-readonly Tool BicepTool = null!;
+[FromPath("bicep")] readonly Tool BicepTool = null!;
 
-[NuGetPackage("az", UseSystemPath = true)]
-readonly Tool AzTool = null!;
+Tool AzTool => Bicep.Deploy.AzFromPath();
 ```
+
+On Windows the Azure CLI installs `az.cmd` and, next to it, a bash script
+named `az`. `Bicep.Deploy.AzFromPath()` returns the one the operating system can
+start, on Windows, Linux and macOS, and looks for it when a target uses
+it. The attribute form `[FromPath("az")] readonly Tool AzTool = null!;`
+works too. **Do not use `[NuGetPackage("az", UseSystemPath = true)]`**: on
+Windows it finds the bash script, and every `az` call fails with "The
+specified executable is not a valid application for this OS platform".
 
 ## Verbs (v0.1.0)
 
@@ -57,8 +63,8 @@ readonly Tool AzTool = null!;
 using Tamp;
 using Tamp.Bicep;
 
-[NuGetPackage("bicep", UseSystemPath = true)] readonly Tool BicepTool = null!;
-[NuGetPackage("az", UseSystemPath = true)] readonly Tool AzTool = null!;
+[FromPath("bicep")] readonly Tool BicepTool = null!;
+Tool AzTool => Bicep.Deploy.AzFromPath();
 
 AbsolutePath Artifacts => RootDirectory / "artifacts";
 

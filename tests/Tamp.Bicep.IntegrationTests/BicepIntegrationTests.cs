@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using Tamp;
 using Xunit;
 using Xunit.Abstractions;
@@ -31,42 +32,46 @@ public sealed class BicepIntegrationTests : IDisposable
             """);
     }
 
-    private static string? ResolveOnPath(string baseName)
-    {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
-        var names = OperatingSystem.IsWindows()
-            ? new[] { $"{baseName}.exe", $"{baseName}.cmd", $"{baseName}.bat", baseName }
-            : new[] { baseName };
-        foreach (var dir in pathEnv.Split(Path.PathSeparator))
-        {
-            if (string.IsNullOrEmpty(dir)) continue;
-            foreach (var n in names)
-            {
-                var c = Path.Combine(dir, n);
-                if (File.Exists(c)) return c;
-            }
-        }
-        return null;
-    }
-
-    private static Tool ResolveTool(string name) =>
-        new(AbsolutePath.Create(ResolveOnPath(name)
-            ?? throw new InvalidOperationException($"{name} not found on PATH.")));
-
     private CaptureResult Run(CommandPlan plan)
     {
         _output.WriteLine($"$ {plan.Executable} {string.Join(' ', plan.Arguments)}");
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         var result = ProcessRunner.Capture(plan);
         foreach (var line in result.Lines)
             _output.WriteLine($"  [{line.Type}] {line.Text}");
-        _output.WriteLine($"  → exit {result.ExitCode}");
+        _output.WriteLine($"  → exit {result.ExitCode} after {elapsed.Elapsed}");
         return result;
+    }
+
+    [FromPath("az")] private readonly Tool _injectedAz = null!;
+
+    /// <summary>
+    /// #20: both ways the README shows give an az that starts. On Windows, starting the bash script that is installed
+    /// next to <c>az.cmd</c> fails with error 193. The other tests here also resolve their tools as the README does.
+    /// </summary>
+    [Theory]
+    [InlineData("Bicep.Deploy.AzFromPath()")]
+    [InlineData("[FromPath(\"az\")]")]
+    public void The_Documented_Resolution_Starts_Az(string way)
+    {
+        Tool tool;
+        if (way == "Bicep.Deploy.AzFromPath()") tool = Bicep.Deploy.AzFromPath();
+        else
+        {
+            var field = GetType().GetField(nameof(_injectedAz), BindingFlags.Instance | BindingFlags.NonPublic)!;
+            tool = (Tool)field.GetCustomAttribute<FromPathAttribute>()!.GetValue(field, field.FieldType)!;
+        }
+
+        var result = Run(tool.Plan("--version"));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("azure-cli", result.StdoutText);
     }
 
     [Fact]
     public void Version_Reports_Bicep_Version()
     {
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var plan = Bicep.Version(bicep);
         var result = Run(plan);
         Assert.Equal(0, result.ExitCode);
@@ -76,7 +81,7 @@ public sealed class BicepIntegrationTests : IDisposable
     [Fact]
     public void Build_Produces_ARM_Json()
     {
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var outPath = Path.Combine(_workdir.Value, "trivial.json");
         var plan = Bicep.Build(bicep, s => s
             .SetFile(Path.Combine(_workdir.Value, "trivial.bicep"))
@@ -94,7 +99,7 @@ public sealed class BicepIntegrationTests : IDisposable
     [Fact]
     public void Build_Stdout_Returns_ARM_To_StdOut()
     {
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var plan = Bicep.Build(bicep, s => s
             .SetFile(Path.Combine(_workdir.Value, "trivial.bicep"))
             .SetStdout());
@@ -115,7 +120,7 @@ public sealed class BicepIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "unused.bicep"),
             "param unused string = 'value'\noutput x string = 'hello'\n");
 
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var plan = Bicep.Build(bicep, s => s
             .SetFile(Path.Combine(dir, "unused.bicep"))
             .SetStdout()
@@ -128,7 +133,7 @@ public sealed class BicepIntegrationTests : IDisposable
     [Fact]
     public void Lint_On_Clean_File_Exits_Zero()
     {
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var plan = Bicep.Lint(bicep, s => s.SetFile(Path.Combine(_workdir.Value, "trivial.bicep")));
         var result = Run(plan);
         Assert.Equal(0, result.ExitCode);
@@ -137,7 +142,7 @@ public sealed class BicepIntegrationTests : IDisposable
     [Fact]
     public void Format_Stdout_Returns_Reformatted_Source()
     {
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var plan = Bicep.Format(bicep, s => s
             .SetFile(Path.Combine(_workdir.Value, "trivial.bicep"))
             .SetStdout());
@@ -155,7 +160,7 @@ public sealed class BicepIntegrationTests : IDisposable
     [InlineData("CRLF", "a\nb\n", "\r\n")]
     public void Format_NewlineKind_Writes_The_Line_Endings_Asked_For(string kind, string endingsOfTheSource, string expected)
     {
-        var bicep = ResolveTool("bicep");
+        var bicep = Tool.FromPath("bicep");
         var source = Path.Combine(_workdir.Value, $"endings-{kind}.bicep");
         var formatted = Path.Combine(_workdir.Value, $"endings-{kind}.formatted.bicep");
         File.WriteAllText(source, endingsOfTheSource.Replace("a", "param location string = 'here'").Replace("b", "output loc string = location"));
@@ -177,7 +182,7 @@ public sealed class BicepIntegrationTests : IDisposable
     {
         // `az deployment group create --help` confirms our typed surface
         // matches the CLI's flag names. Real deploy needs a sub + auth.
-        var az = ResolveTool("az");
+        var az = Bicep.Deploy.AzFromPath();
         // Driving az --help via Bicep.Raw would be ugly (wrong tool); use Raw escape on Bicep
         // facade just to construct the plan with the correct tool path.
         var plan = new CommandPlan
