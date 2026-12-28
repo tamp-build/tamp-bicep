@@ -8,6 +8,34 @@ Pre-1.0 versions may break public API freely between minor versions; the `0.x` l
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28 - `az` starts on Windows
+
+### Fixed
+
+- **The documented way to resolve `az` now works on Windows** ([#20](https://github.com/tamp-build/tamp-bicep/issues/20)). The README and the XML docs said `[NuGetPackage("az", UseSystemPath = true)]`. On Windows that finds the bash script `az` which the Azure CLI installs next to `az.cmd`, so every `Bicep.Deploy.Group` call failed with "The specified executable is not a valid application for this OS platform" (error 193) before `az` started. Linux and macOS were not affected. The docs now show `Bicep.Deploy.AzFromPath()`.
+
+  **After upgrading, change your build script**: the new version cannot repair the old line. Replace
+
+  ```csharp
+  [NuGetPackage("az", UseSystemPath = true)] readonly Tool AzTool = null!;
+  ```
+
+  with
+
+  ```csharp
+  Tool AzTool => Bicep.Deploy.AzFromPath();
+  ```
+
+  `[FromPath("az")] readonly Tool AzTool = null!;` also works, and does so without an upgrade.
+
+### Added
+
+- **`Bicep.Deploy.AzFromPath()`** returns the `az` on `PATH` that the operating system can start: `az.exe`, `az.cmd` or `az.bat` on Windows, `az` on Linux and macOS. It throws an `InvalidOperationException` when there is none.
+
+### Changed
+
+- The docs resolve `bicep` with `[FromPath("bicep")]`. The old `[NuGetPackage("bicep", UseSystemPath = true)]` still works for the standalone Bicep CLI, which is a `bicep.exe` on Windows.
+
 ## [0.3.0] - 2026-12-25 - `Bicep.Format` line endings work again
 
 ### Fixed
